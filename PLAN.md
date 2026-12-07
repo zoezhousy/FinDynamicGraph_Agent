@@ -67,7 +67,18 @@ clients; real supervision accuracy and the daily HSI experiment remain unmeasure
 | yfinance | Reuse existing Yahoo Finance OHLCV collection; add `Ticker.get_news` as a supplementary news adapter | The news API returns recent items. Verify ticker association, original publication time and accessible content. Measure actual 2023–2025 coverage before including records in historical snapshots. |
 | AKShare | Add an optional adapter for relevant company news through `stock_news_em`; use documented Hong Kong market endpoints for price cross-checks where available | The news endpoint documents the latest 100 items for a symbol or keyword. Test Hong Kong company-code/name matches and retain source URLs. Historical completeness requires independent verification. |
 | Tushare | Add optional `news` and `major_news` adapters with bounded date-window queries to collect 2023–2025 news | News access requires separate provider permission. Check account access and per-company historical coverage first. Request article content and publication time, split saturated result windows to avoid truncation, and deduplicate overlaps. Read the token from a process environment variable. |
-| HKEXnews | Retain issuer disclosures, annual/interim reports and publication/revision records as company-background evidence | Check original release time and document version; company background used for sentiment must precede the article. |
+| HKEXnews | Primary source for issuer events and company background. Use Title Search by stock code, release date and headline category to collect results, reports, dividends, buybacks and material business changes. | Save the release timestamp, category, title, original URL and document version. Company background used for sentiment must precede the article. |
+
+Collect HKEXnews releases for each of the ten fixed constituents (e.g. `00700`)
+from 2023-01-01 through 2024-12-31 for training and rule selection, then collect
+2025 releases separately for tests. Save the search output as a local manifest
+and retrieve the linked announcement when the title alone does not establish the
+event. Distinguish proposed transactions from completed ones and use the exchange
+release time rather than the reporting-period end. Keep announcements and media
+news separately identifiable in Neo4j. Evaluate an announcements-only event input
+as a separate comparison on matched stock-dates, reporting the coverage of each
+source and preserving missing observations. This extends the existing selected
+HKEXnews imports to a systematic collection plan.
 
 Normalize all news adapters to article/provider ID, original publisher, title, available text, source URL when supplied, target tickers, language, publication time, retrieval time, version and content hash. Distinguish full text, excerpt and title-only records in coverage and prompts. Preserve provider and original-publisher identities, verify bilingual company matches and deduplicate syndicated content across providers. Keep retrieval time separate from original publication and revision time. Records with unknown historical availability are excluded from point-in-time snapshots with a rejection reason.
 
@@ -84,6 +95,117 @@ Source references: [yfinance news](https://ranaroussi.github.io/yfinance/referen
 - **Remaining evaluation and delivery.** Compare the full model with Historical Momentum, XGBoost, article-only sentiment and T-GNN. Include the existing controlled comparisons, component ablations and paired evidence deletion. For the separate 2025 portfolio evaluation, rank the same eligible HSI candidates at the final 2024 cutoff by each method's bullish score and hold its initial equal-weight Top 10 without rebalancing. Compare with the all-eligible-stock equal-weight buy-and-hold benchmark. Record the data, rule, model and configuration identities, preserve failed attempts and verify the outputs through offline replay. The planned HSI experiment has yet to be implemented or run.
 
 ## Verified tests
+
+The ten-stock paired report protocol now accepts `--all-constituents`.
+The offline preflight found prices and at least one eligible report on all
+2,460 2025 stock-days. The expanded freeze preserves the 47 original reports
+and adds 36 hash-verified, pre-2025 HKEX reports for the other five stocks.
+The verified relation states still cover only Tencent and CNOOC, so the
+ten-stock run measures the effect of adding the available relations on a
+wider panel. It does not measure the effect of qualified rule-guided search.
+Run `four_analyst_report_top10_20261120_01` completed all 2,460 paired
+forecasts after retrying output-validation failures. Offline replay verified
+all 2,500 distinct forecast tasks and 2,450 paired next-session labels.
+Accuracy was 49.06% with reports and 49.10% with added relations. Momentum
+and XGBoost achieved 49.71% and 51.02% on the same labelled cohort. On the
+40 relation-exposed stock-days, accuracy was 50.00% and 52.50%, respectively.
+The two arms disagreed on three dates, with two correct in the relation
+arm and one in the reports arm. The run records preserve these attempts
+and the matched comparison with the original five-stock results.
+
+The offline run `relation_coverage_expansion_20261120_01` froze three
+completed divestitures and four partnerships from nine public excerpts.
+Replaying the ten-stock inputs raised test-period relation coverage from
+40 to 144 labelled stock-days across seven stocks. Training-only mining
+produced two path patterns from the same HSBC Canada disposal. Those
+frozen rules matched source-backed paths on 60 test stock-days under the
+existing freshness filter. No new forecast outcomes were measured.
+
+The follow-up `four_analyst_expanded144_20261120_01` completed 144 fresh
+forecast pairs, with two output-validation failures recovered on retry.
+Both arms achieved 69/144 accuracy. The ten-stock intraday replay reused
+2,316 identical-input stock-days, then compounded daily returns over
+245 sessions. The reports arm returned −12.32% and the relation arm
+returned −13.23%. Graph inputs changed holdings on 19 of 96 exposed
+execution-linked dates. The replay and matched baseline audit are in
+`cumulative_expanded144_20261120_01`.
+
+The offline cumulative-return replay `cumulative_long_short_20261120_01`
+verified 1,270 saved analyst tasks. Four score-ranked portfolios and a
+five-stock equal-weight reference use the same 245 execution sessions from
+3 January to 31 December 2025. Before costs, the four-analyst portfolios
+returned −19.16% with reports and −18.92% with added recent relations.
+Momentum returned −16.67%, XGBoost returned 11.40%, and the long-only
+reference returned 16.54%. Relations changed portfolio weights on 8 of 40
+exposed sessions. This is a supplementary intraday diagnostic of the saved
+forecast rankings.
+
+The TRACE-inspired supplement `trace_supplement_20261119_01` added a
+2025 ten-stock adjusted-close reference and matched evidence masking on the
+40 relation-exposed stock-days. The fixed basket returned 34.03% before costs.
+Mask-Text at 50% and 100% both achieved 50.00% accuracy. The unmasked and
+100% incremental-relation removal conditions achieved 52.50% and 55.00%,
+respectively. The 320 new analyst requests were checked offline for exact
+input differences. Figures, paired predictions and audit are in its run directory.
+
+The five-stock 2025 report comparison `four_analyst_report_full_20261119_01`
+completed 1,230/1,230 stock-days after retrying 13 output-validation failures.
+It froze 47 eligible report documents. The matched labelled sample was 1,225.
+Both arms reused predictions on 1,190 stock-days with identical inputs and
+ran independently on 40 relation-exposed stock-days (20 Tencent, 20 CNOOC).
+Accuracy was 49.63% with reports and 49.55% with added recent relations overall,
+and 55.00% versus 52.50% on the exposed subset. Offline verification matched
+labels, task hashes, prompt inputs and metrics. Results and audit are in
+`data/experiments/hsi/runs/four_analyst_report_full_20261119_01`.
+
+The five-stock 2025 HKEXnews expansion verified 60/60 stock-months and added
+1,040 indexed filings under `expanded_public_20261118_01`. All 20 selected
+PDFs were read back with 3,000 text pages. Ten initial keyword-ranked excerpts
+yielded zero accepted relations. The targeted CNOOC interim filing check
+identified the correct disposing subsidiary after a manual review correction.
+The corrected Research state links to report page 60. Both paired analyst arms
+achieved 1/2 accuracy at the 9 and 10 September 2025 decision cutoffs. This
+small test is indexed by the interim report release rather than the original
+completion announcement. Audit: `hkex_2025_targeted_relation_corrected_20261119_02`.
+
+The 2023–2024 HKEXnews report-title batch was imported into
+`hsi-research-20261118` under `expanded_public_20261118_01`. Readback
+confirmed 103 PDF-linked documents across ten stocks, 13,662 text pages and
+matching publication timestamps across index, document and page nodes.
+Forty-five pages had no extractable text. The original PDFs and the per-document
+audit are saved under `data/experiments/hsi/hkex_report_pages_20261119_01`.
+Title matches may include short publication notices. Relation extraction from
+these report pages and forecast integration remain separate work.
+
+HKEX/issuer filing expansion on 2026-11-18 added one source each for Meituan,
+China Construction Bank, China Mobile, ICBC and Bank of China to the existing
+`hsi-research-20261118` database and `expanded_public_20261118_01` namespace.
+All five state records and evidence payloads matched readback. The namespace now
+covers ten stocks at the document level with 15 selected sources and 21 claims.
+The new PDF payloads use selected pages, with original files, page numbers and
+source URLs retained in `data/experiments/hsi/coverage_neo4j_20261118_02`.
+The Meituan acquisition candidate failed the endpoint quotation check. The other
+four filings were imported as evidence only. This remains sparse historical coverage.
+
+Expanded live collection/import on 2026-11-18 completed in the newly created
+Enterprise database `hsi-research-20261118`, namespace `expanded_public_20261118_01`.
+Ten selected historical documents cover five issuers: HSBC 2, Tencent 4, Alibaba 1,
+AIA 2 and CNOOC 1. The five remaining HSI stocks have no documents. The collector
+reports all ten stocks, publication years and failures; date-only availability
+remains next-day 00:00 UTC. New AIA, CNOOC and explicitly mapped distributor parsers
+were checked with synthetic article/date/attribution tests (43 relevant checks passed).
+
+The run retained the four earlier frozen source versions/verified ledgers and
+processed six new documents in publication order. Eleven real API calls accepted
+13 additional claims; six candidates were rejected and the pending CNOOC sale
+produced no completed-transaction relation. The new database holds 21 claims
+(20 PARTNERED, one ACQUIRED), ten source records and 21 support links. Claim/source
+payloads, state digests and support-edge count matched readback. Existing databases
+were preserved. Usage: 44,854 input tokens, including 25,984 cache hits and 18,870
+misses (57.93% hit rate), plus 6,153 output tokens. No full-universe coverage or new
+qualifying prediction rules have been established. 2025 sources remain ineligible
+for 2023–2024 mining. Collection: `public_sources_expanded_20261118_01`; import
+records: `data/experiments/hsi/expanded_neo4j_20261118_01/summary.json`.
 
 Neo4j import completed and read back on 2026-11-18 under namespace
 `public_relations_20261118_01`: eight ResearchClaim records (HSBC 1, Tencent 7),
@@ -599,3 +721,66 @@ The default offline suite passed 295 tests, including the synthetic end-to-end
 workflow and historical protocol regressions. Empirical acceptance still requires authorized
 point-in-time source files and a live endpoint that returns all three class
 probabilities, then a real experiment with coverage and failure counts.
+
+
+## 现稿审阅与二稿修改清单（2026-11-18）
+
+### 审阅对象与证据范围
+
+审阅现稿为 `C:/Users/zoezh/Desktop/Dissertation/Second Draft-dissertation20261117-1.docx`，依据文件名及目录修改时间选定。已读取全文正文、Word 公式文本和唯一结果表，确认内嵌一张图片。未进行页面渲染或图片内容审阅，因此不对图形可读性、分页和最终版式作验收。对照本 PLAN 的已有记录，以及确定性 PM 和 thesis 概率评分入口。现稿原件保持原样。
+
+本次结果数字引用本 PLAN 的既有记录；未重新核查 data 下运行文件、实验 CSV 或外部文献。历史记录、代码实现和真实效果分别标明。下列拟补图表为交稿需求清单，尚未生成对应实证图表。
+
+### 总体判断与范围处理建议
+
+当前最影响论文判断的缺口是研究问题、方法和实验没有共享一个明确协议。第 1、3、4 章主要采用三股、四动作、五日持有和月度决策；3.4.4–3.5 又加入规则挖掘、概率评分与每日 35% 多空组合；本 PLAN 最新方向为十只固定 HSI 成分股、2023–2024 训练、2025 次日方向预测。三者的样本、标签、执行方式和可支持结论各有区别。
+
+建议 11.20 二稿以现有三股历史实验作为已完成评估，清楚交代后续机制和十股研究的进展、验证状态及最终拟采用的协议。若终稿确定以十股方向预测为主，则需同步重写问题、方法、实验设置、结果和结论，并将三股历史结果作为前期研究。最终主协议仍需与导师确认。这是本次审阅建议，尚未替用户确定研究范围。
+
+### 按优先级排序的修改清单
+
+| 优先级与期限 | 现稿位置 | 已发现的问题 | 具体修改与完成标准 |
+| --- | --- | --- | --- |
+| P0，11.18 | 1.2–1.5、3.1、3.5、4.1 | 三股交易、每日排名组合和十股预测口径并存 | 增加一张协议表，逐项列股票范围、训练/测试期、决策频率、标签/动作、价格口径、持有期、成本、版本和已完成程度。每个结果归属一个协议；摘要和结论采用同一主协议。 |
+| P0，11.18–19 | 3.5 与 4.1 | 每日 top/bottom 35% 排名与第四章逐股票月度五日交易不一致；三股组合的比例取整、重叠持仓及资本使用也未定义 | 按实际实验描述四动作和固定 PM。每日组合若保留，补全股票池、取整、资金分配、重叠持仓与成本，待有相应结果后作为单独实验。 |
+| P0，11.19 | 3.4.4–3.5、4.2 | 后加的 rule-guided retrieval 与 logit-to-score 没有对应历史实验结果 | 标出方法版本与实际运行入口。概率评分需说明独立分类调用、三类概率缺失如何处理和端点适配。规则检索需报告候选/保留规则、支持数、无路径比例和失败数。第四章明确实际使用的机制。 |
+| P0，11.19 | 4.3.2、Table 4.1 | 唯一结果表仅有成功任务数和交易数，无法回答收益、准确率、grounding 或组件效果问题 | 补实际结果表，区分成功/失败、已结算、交易和配对样本。历史收益报告均值/中位数/净胜率、配对效应与检验；方向预测另报 Accuracy/Precision/Recall/F1、类别分布和覆盖率。缺失项明确标为待完成。 |
+| P0，11.19 | 1.4、1.5、4.3、6 | 研究问题含 robustness，但缺乏操作定义；摘要和结论仍是占位符 | 将 RQ 拆成可测子问题，分别对应时间快照、来源支持与比较效果。robustness 若保留，明确扰动或条件和衡量方式。写出基于已完成证据的摘要与结论，限定实证结论范围。 |
+| P0，11.19–20 | 3.2、3.4.1、3.5 | HKEXnews/AAStocks/ETNet/SCMP、南向资金、AH 溢价写成已使用输入；“strictly eliminate look-ahead bias”和“economically meaningful”超过现有证据 | 增加数据覆盖表，按来源、股票、时间段和实际实验列出已用/缺失/待验证。将时间控制表述限定于可审计输入，保留历史发布时间及模型参数知识限制。规则置信度与经济解释分别评价。 |
+| P1，11.21–25 | 3.4.2–3.4.3、4.3.3 | 构图、独立验证、生命周期及 Neo4j 缺少实证示例；文中“真实数据库仍需测试”与 PLAN 局部读回记录存在时间差 | 加一例来源→候选→验证→提交/拒绝追踪，列原文、主体、关系、可用时间、支持链和判定。更新为已记录的局部读回及其覆盖范围，同时保留未验证的事务异常、并发和延迟边界。 |
+| P1，11.21–25 | 4.3.2 占位语句、5 | 幻觉检查尚未形成可评分样本；Judge 失败和人工一致性缺少结果 | 先制定固定、可复查的标注抽样规则和事实单位定义，包含成功、失败、无证据及数值/期间错误。记录人工真实标签、分歧及 Judge 失败；报告语义支持与失败率，独立标注前关键证据覆盖保持缺失。 |
+| P1，11.21–25 | 4.2、5 | 五变体仍全写为未来工作，PLAN 已有两日期试验 | 增加小样本流程试验小节，报告各变体成功数与严格语义校验失败。只有一个全组匹配日期，不能据此推断组件普遍有效。完整配对实验继续列为待完成。 |
+| P1，11.21–27 | 4.1、4.3.1 | 复现设置及统计解释不足 | 补模型/端点标识、提示及协议版本、静态截止、样本选择、输入身份、失败处理和配对键。收益推断说明股票与日期依赖；若补区间估计，采用适合样本结构的方法并记录限制。 |
+| P2，11.26–28 | 2、3、全文 | 有 {Citation}、拼写/语法问题、三动作/四动作不一致，以及宽泛文献 gap 判断 | 在研究主线稳定后逐项校订，核对文献原文后再保留跨论文断言。核对目录、图表、公式与引用字段。Word 数学公式存在，本次未将普通文本提取中的空白视为公式缺失。 |
+
+### 核心结论与图表、案例对应
+
+| 拟表达的核心结论 | 当前证据及可写程度 | 现有图表/案例 | 需补的图表或核验 |
+| --- | --- | --- | --- |
+| 框架能组织来源、声明、更新和共同决策输入 | 设计及离线行为已记录；可说明实现与流程，不足以推出决策效果提升 | Figure 1 架构图；3.4.3 收入 10/11 的说明属于合成示意 | 图 A，一条完整证据链，标出哪些节点是真实记录、哪些为示意；图 B，修订前后冻结快照时间轴。图片内容需另行检查。 |
+| 历史四系统实验已运行并可重放 | PLAN 记录 240 项、225 成功已结算、15 degraded，240 重放异常为零 | Table 4.1 四组成功数 51/56/58/60，交易数 44/33/18/2，与 PLAN 一致 | 表 A，任务流转、失败与覆盖；结果表补每组指标及每项比较的真实配对数。重放支持计算一致性。 |
+| 动态 KG 提高收益或优于基线 | 当前证据不足。PLAN 的历史重分析记录所有有限 p 值 Holm 校正后为 1 | 现稿没有收益表或配对图 | 图 C，匹配股票/日期的收益差值与适当区间，附交易数和样本数。正文报告该样本未发现显著优势；控制比较的因果解释受输入和流程差异限制。 |
+| 来源引用可追踪 | 已有引用和支持链机制；引用存在性与语义支持须各自衡量 | PLAN 的 AIA 1299.HK 2026-06-01 算术案例，104.43 相对约 82 的升幅约 27.35%，历史摘要写约 19% | 表 B，声明、实际来源/摘要、数字与期间、支持判断、错误类型。该数值由 PLAN 记录，本次未重新读取案例原件。 |
+| 独立验证降低幻觉、提高语义质量 | 有真实验证调用及失败记录；缺乏足量匹配效果和独立人工标签 | PLAN 记录五变体试验 7/10 成功已结算，3 项严格语义校验失败 | 表 C，逐变体完成/失败/语义支持和人工一致性；保留失败分母、抽样规则及实际配对数。 |
+| 规则检索提供有效预测路径 | 已实现；当前训练表示过于通用，尚无合格规则证据 | PLAN 记录通用技术路径最大置信度 51.72%，业务路径亦未达 0.60 | 表 D，关系类型、训练支持数、方向置信度、阈值、保留规则与测试路径覆盖。不能由规则结构或阈值推导经济意义、因果性或预测增益。 |
+| 风险机制处理缺失与冲突 | 固定合成场景已验证预设门控；真实模型条件行为仍需测量 | PLAN 的空/陈旧证据、同事实冲突、正常证据四场景 | 表 E，输入条件、固定策略、模型输出、最终动作。将风险规则执行和模型行为分别解释。 |
+| 新五变体研究可执行 | PLAN 记录两日期试验，每组成功数依次 1/2、2/2、1/2、1/2、2/2，仅一日全组匹配 | PLAN 记录唯一全组结算日四动态组买入净回报 −12.73%，静态 abstain | 表 F，按真实匹配日期展示全部变体决策、失败与结算。日期和细节在正式写入前核对原件；可讨论流程与失败，广泛效果待更大样本。 |
+| 十股 2025 日方向实验支持泛化 | 当前全量未完成。PLAN 记录 2,460 项计划、21 成功、32 失败、2,407 未尝试，供应商余额/限流导致停止 | 两日期市场数据试验预测均为 DOWN 且标签均为 DOWN，两次独立审阅均为 insufficient | 表 G，逐股/月数据覆盖与执行流转；完成后给预测混淆矩阵、类别指标、成功覆盖和配对比较。2/2 命中只能说明这两个日期结果，无法估计一般优势。 |
+
+### 案例选择与正式引用要求
+
+优先检查已记录的三个同日多系统案例，分别为 AIA 2026-06-01 的分歧/hold、Tencent 2025-03-01 的相对较好结果、Tencent 2025-04-01 的相对较差结果。每个案例均展示同日各组输入覆盖、决策、引用、失败与结果，写明选择理由，避免只选有利结果。历史记录与新五变体即使股票日期相同，也需分别注明运行版本。
+
+增加一例真实构图拒绝案例与一例实际提交/读回案例。PLAN 记录了主体名称未同时出现在引文导致候选拒绝，以及局部 ResearchClaim/ResearchEvidence 支持链读回。正式使用时核对相应原始引文、时间和摘要，不能用这些局部案例概括全股票覆盖或语义准确率。
+
+这些案例是基于 PLAN 的待核验选择，当前审阅未打开运行原件，也未创建可直接用于论文的实证图。
+
+### 二稿至终稿的执行安排
+
+- 11.18，完成主协议对照表和章节范围标注，确定每个研究问题所对应的指标和已有证据。
+- 11.19，补第四章结果骨架、覆盖和失败表，写摘要与结论，修正 3.5、数据来源和时间安全措辞。已有结果待核验时明确占位及来源。
+- 11.20，提交完整二稿，随稿列出导师需判断的研究主协议、核心结论范围与终稿必需实验。
+- 11.21–25，按反馈完成关键配对评估、独立语义标注及少量端到端案例。新增运行先固定输入、版本、预算和可完成范围，现有未完成批次需先解决已记录的供应商问题并核对匹配配置。
+- 11.26–28，完成结果解释、限制与正文收敛，建议 11.28 冻结实质内容。
+- 11.29–12.1，完成全文与导出 PDF 检查，12.1 提交终稿。
+- 演示准备沿用实际 Pre 日期提前三天送审的节点。论文实验结果和版本保持可追溯。

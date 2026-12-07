@@ -528,9 +528,65 @@ python -m src.eval.run_research hsi-public-news --output-dir data/experiments/hs
 python -m src.eval.run_research hsi-relation-trial --evidence data/experiments/hsi/public_sources_NEW/evidence.json --market data/experiments/hsi/prepared_20261118_02/market.json --output-dir data/experiments/hsi/relation_trial_NEW
 ```
 
+For a systematic issuer-event collection, use [HKEXnews Title Search](https://www1.hkexnews.hk/search/titlesearch.xhtml)
+with each fixed constituent's stock code (e.g. `00700`). Query 2023–2024 for
+training and 2025 for testing. Collect results and financial reports, dividends,
+buyback disclosures and material transactions. Record release time, headline
+category, title, original URL and document version before importing evidence into
+the research graph. Use the linked filing to verify event details and completion
+status. Keep official disclosure evidence separate from media news in coverage
+and evaluation reports so an announcements-only comparison can be reproduced.
+
+To extend an existing HKEXnews index with report text, install `pymupdf` and
+run `python -m src.eval.hkex_report_ingest <filings.csv> <output-dir> --database hsi-research-20261118 --namespace expanded_public_20261118_01`
+with the Neo4j credentials already in the process environment. The importer
+selects annual, interim/quarterly and ESG report title matches and attaches
+extractable PDF text by page to the existing index. The output includes original
+PDFs, page counts, exclusions and per-document verification. Use `--resume` with
+the same input, database and namespace to continue an interrupted import.
+
+The five-stock 2025 report comparison runs with
+`python -m src.eval.hsi_report_full <evaluation-inputs.json> <report-freeze.json> --output-dir <output-dir> --run-id <run-id>`.
+It exports a point-in-time report and relation input bundle from the research
+database on first use. For each stock-day, both arms use the same pricing and
+up to two previously published report excerpts. The graph arm also receives
+verified relations available within the 30-calendar-day disclosure window.
+The arms share a forecast when the requests are identical. Results include
+matched labelled stock-days, the relation-exposed subset and failed calls.
+Resume uses the same frozen input, run ID and model configuration.
+Add `--all-constituents` to use all ten stocks from the frozen evaluation
+inputs. With an existing report freeze, `--validate-only` checks the test
+calendar, close-price coverage and report availability without model calls.
+Use a new run ID when switching from five to ten stocks.
+Use `--relation-coverage <coverage.json>` with the expanded freeze to
+predict only the stock-days listed in its audited `after` mapping. The
+runner recomputes eligibility before it sends any model requests.
+
+To add source-reviewed relations offline, run
+`python -m src.eval.hsi_expand_relations <evaluation-inputs.json> <existing-freeze.json> <reviewed-events.json> <new-output-dir>`.
+The reviewed file includes local evidence records and typed relations keyed by
+ticker, with exact excerpts keyed by document ID and a source-review note.
+The command checks the quotes and time scope, writes a new freeze and audits
+relation coverage under the same freshness and fact limits as the forecast.
+
+To replay five- or ten-stock forecasts as a supplementary cumulative-return figure,
+install `matplotlib` and run
+`python -m src.eval.hsi_cumulative <evaluation-inputs-dir> <forecast-run-dir> <new-output-dir>`.
+The input directory contains `inputs.json`, `baseline_predictions.json` and
+`features.json`. The replay ranks scores on each decision date and equally
+weights the long and short tails at 40% of the universe per side, with 50% of
+portfolio equity in each leg and next-session open-to-close returns before
+costs. It exports the
+daily scores, weights and returns, summary metrics, and a PNG and PDF chart.
+For the ten-stock panel, use the saved full-year run as the base and pass
+`--overlay-run <new-covered-run-dir>` to replace both scores on covered
+stock-days. The replay checks model settings and paired inputs before
+compounding the combined prediction panel.
+
 The relation trial uses credentials already present in process environment variables;
-the research CLI does not load `.env`. The collector currently selects four Tencent
-and HSBC issuer pages, not an exhaustive news feed. It saves raw HTML, body hashes,
+the research CLI does not load `.env`. The collector currently selects ten historical
+pages for Tencent, HSBC, AIA, Alibaba and CNOOC, including one explicitly mapped
+issuer-distributed PR Newswire release. This is a selected corpus. It saves raw HTML, body hashes,
 source URLs and visible publication dates. Date-only articles become available at
 00:00 UTC the following day. HTML whitespace is normalized before inference and
 hashing; original HTML is retained. Current historical pages do not independently
@@ -547,6 +603,14 @@ categories even when the actual endpoint is an unlisted subsidiary. These links
 mean source-owner claim provenance, not issuer/subsidiary identity or a direct deal
 by the listed parent. Actual business triples keep their original typed endpoints.
 This is an explicit local path-language adaptation to the TRACE-inspired approach.
+
+The expanded live import uses the separately created Neo4j database
+`hsi-research-20261118` and namespace `expanded_public_20261118_01`. It contains
+21 verified ResearchClaim records, ten ResearchEvidence records and 21 support
+links. Semantic relationship types and source metadata reside in research payloads.
+Database selection was explicit for this import; existing database configuration
+files were not rewritten. Five HSI stocks still have zero coverage in this corpus.
+2025 documents retain their original availability and cannot enter 2023–2024 rules.
 
 Business extraction/verification uses `business_shared_prefix_v1`: both calls have
 the same fixed system rules and proposal/review schemas, followed by identically
